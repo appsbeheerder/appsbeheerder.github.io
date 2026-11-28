@@ -96,6 +96,16 @@ body{min-height:100vh;min-height:100dvh;overflow-x:hidden;
 .steps span{background:var(--glass);border:1px solid var(--glass-b);border-radius:12px;padding:6px 10px;font-size:15px;color:var(--text);font-variant-numeric:tabular-nums}
 .box small{display:block;color:var(--mute);margin-top:10px;font-size:13px;line-height:1.4}
 .box .btn{width:100%;margin-top:14px}
+button.chip{font:13px var(--font);cursor:pointer}
+.box.wide{max-width:420px}
+.pkh{display:flex;justify-content:space-between;align-items:baseline;margin:14px 2px 6px;font-size:13px;color:var(--mute)}
+.pkh b{color:var(--text);font-size:14px}
+.lgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.lb{border:1px solid var(--glass-b);background:var(--glass);color:var(--text);border-radius:12px;padding:7px 0 5px;font:800 15px/1.1 var(--font);font-variant-numeric:tabular-nums}
+.lb small{display:block;margin-top:2px;font-size:9px;letter-spacing:1px;color:var(--gold);min-height:11px}
+.lb.done{background:rgba(74,222,128,.14);border-color:rgba(74,222,128,.4)}
+.lb.cur{border-color:var(--acc);box-shadow:0 0 12px rgba(94,234,212,.55)}
+.lb.lock{opacity:.35}
 #fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:30}
 @media (max-height:640px){.tn{font-size:52px}.num{height:50px}.op{height:44px}.app{gap:8px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -105,14 +115,13 @@ body{min-height:100vh;min-height:100dvh;overflow-x:hidden;
 <div class="bg"><i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i></div>
 <main class="app">
   <header class="hud">
-    <span class="chip rnd">Ronde <b id="round">1</b></span>
+    <button class="chip rnd" id="lvbtn" aria-label="Kies level">Level <b id="round">1</b>/100 ▾</button>
     <span class="chip">⭐ <b id="score">0</b></span>
     <span class="chip">🏆 <b id="rec">0</b></span>
     <span class="sp"></span>
     <button class="icon" id="snd" aria-label="Geluid aan of uit">🔊</button>
   </header>
   <div class="levels" id="levels"></div>
-  <div class="subs" id="subs"></div>
   <section class="panel">
     <small>DOEL</small>
     <div class="tn" id="target">0</div>
@@ -128,7 +137,7 @@ body{min-height:100vh;min-height:100dvh;overflow-x:hidden;
     <button class="btn hint" id="show" aria-label="Laat het antwoord zien" title="Laat het antwoord zien">💡</button>
     <button class="btn main" id="done">Klaar ✓</button>
   </div>
-  <div class="foot"><button class="wipe" id="wipe">Wis opgeslagen score</button><div class="copy">© 2026 appsbeheerder · Alle rechten voorbehouden</div></div>
+  <div class="foot"><button class="wipe" id="wipe">Wis score en voortgang</button><div class="copy">© 2026 appsbeheerder · Alle rechten voorbehouden</div></div>
 </main>
 <div class="modal" id="modal"><div class="box">
   <div class="stars" id="mStars"></div>
@@ -138,7 +147,15 @@ body{min-height:100vh;min-height:100dvh;overflow-x:hidden;
   <div class="pts" id="mPts"></div>
   <div class="steps" id="mSteps"></div>
   <small id="mHelp"></small>
-  <button class="btn main" id="next">Volgende ronde</button>
+  <button class="btn main" id="next">Volgend level ▶</button>
+  <button class="btn" id="again">Opnieuw spelen</button>
+  <button class="btn" id="lvls">Kies level</button>
+</div></div>
+<div class="modal" id="picker"><div class="box wide">
+  <h2 id="pkTitle">Levels</h2>
+  <p id="pkStat"></p>
+  <div id="pkBody"></div>
+  <button class="btn" id="pkClose">Sluiten</button>
 </div></div>
 <canvas id="fx"></canvas>
 <script>
@@ -157,8 +174,34 @@ var reduced=false;try{reduced=matchMedia("(prefers-reduced-motion: reduce)").mat
 var save={score:0,rounds:0,record:0,level:1,sub:0,sound:1};
 try{var raw=localStorage.getItem("gs_save");if(raw){var o=JSON.parse(raw);for(var k in save)if(typeof o[k]==="number")save[k]=o[k]}}catch(e){}
 function persist(){try{localStorage.setItem("gs_save",JSON.stringify(save))}catch(e){}}
-function curSub(){return Math.min(save.sub,maxSub(LEVELS[save.level].ops))}
-var st={sub:0,target:0,start:[],items:[],hist:[],sel:null,op:null,log:[],solution:"",steps:[],over:false};
+var LV=100;   // levels per niveau
+var prog={s:[0,1,2,3].map(function(){return new Array(LV+1).join("0")}),p:[[],[],[],[]],cur:[1,1,1,1]};
+try{
+  var rp=localStorage.getItem("gs_prog");
+  if(rp){var o2=JSON.parse(rp);
+    if(o2&&o2.s&&o2.s.length===4&&o2.s.every(function(x){return typeof x==="string"&&/^[0-3]{100}$/.test(x)})){
+      prog.s=o2.s;
+      if(o2.p&&o2.p.length===4)prog.p=o2.p.map(function(a){return Array.isArray(a)?a:[]});
+      if(o2.cur&&o2.cur.length===4)prog.cur=o2.cur.map(function(x){return(x>=1&&x<=LV)?x|0:1});
+    }}
+}catch(e){}
+function persistProg(){try{localStorage.setItem("gs_prog",JSON.stringify(prog))}catch(e){}}
+function bestStars(ni,n){return +prog.s[ni].charAt(n-1)||0}
+function bestPts(ni,n){return prog.p[ni][n-1]||0}
+function unlocked(ni,n){return n===1||bestStars(ni,n-1)>=1}
+function highestUnlocked(ni){var n=1;while(n<LV&&unlocked(ni,n+1))n++;return n}
+// Het doel van een level ligt in een "reeks" (sublevel); die loopt op met het levelnummer, alleen met haalbare bereiken.
+function subForLevel(ni,n){var m=maxSub(LEVELS[ni].ops)+1;return Math.min(m-1,Math.floor((n-1)*m/LV))}
+var puzCache={};
+function levelPuzzle(ni,n){
+  var key=ni+":"+n;if(puzCache[key])return puzCache[key];
+  var k=LEVELS[ni].ops,sub=subForLevel(ni,n),old=rng,p;
+  rng=mulberry32((ni+1)*100003+n*7919+12345);
+  try{p=newPuzzle(k,sub)}finally{rng=old}
+  if(!p)p={nums:[1,2,3,4,5,6],target:60,steps:["1 + 2 = 3","3 × 4 = 12","12 × 5 = 60"],solution:"((1 + 2) × 4) × 5 = 60"};
+  p.sub=sub;puzCache[key]=p;return p;
+}
+var st={lvl:1,sub:0,target:0,start:[],items:[],hist:[],sel:null,op:null,log:[],solution:"",steps:[],over:false};
 
 // ---------- geluid ----------
 var ac=null;
@@ -205,7 +248,10 @@ function confetti(){
   })();
 }
 
-function rnd(a,b){return a+Math.floor(Math.random()*(b-a+1))}
+// Willekeurig, maar met een vaste "seed" per level, zodat elk level voor iedereen dezelfde puzzel is.
+var rng=Math.random;
+function rnd(a,b){return a+Math.floor(rng()*(b-a+1))}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function apply(a,op,b){
   var r;
   switch(op){
@@ -255,8 +301,8 @@ function newPuzzle(k,sub){
     var nums=[];
     for(var i=0;i<N;i++)nums.push(rnd(1,9));
     var order=nums.map(function(_,q){return q});
-    if(high&&Math.random()<.8)order.sort(function(x,y){return nums[y]-nums[x]});
-    else order.sort(function(){return Math.random()-.5});
+    if(high&&rng()<.8)order.sort(function(x,y){return nums[y]-nums[x]||x-y});
+    else for(var q0=order.length-1;q0>0;q0--){var z0=Math.floor(rng()*(q0+1)),t0=order[q0];order[q0]=order[z0];order[z0]=t0}
     var idx=order.slice(0,k+1);
     var pool=idx.map(function(q){return{v:nums[q],e:String(nums[q]),st:[]}});
     var ok=true;
@@ -264,7 +310,7 @@ function newPuzzle(k,sub){
       var done=false;
       for(var t=0;t<30&&!done;t++){
         var i1=rnd(0,pool.length-1),i2;do{i2=rnd(0,pool.length-1)}while(i2===i1);
-        var o=(high&&Math.random()<.7)?2:rnd(0,3),r=apply(pool[i1].v,o,pool[i2].v);
+        var o=(high&&rng()<.7)?2:rnd(0,3),r=apply(pool[i1].v,o,pool[i2].v);
         if(r===null)continue;
         var e="("+pool[i1].e+" "+OPS[o]+" "+pool[i2].e+")";
         var st=pool[i1].st.concat(pool[i2].st,[pool[i1].v+" "+OPS[o]+" "+pool[i2].v+" = "+r]);
@@ -282,35 +328,29 @@ function newPuzzle(k,sub){
   return null;
 }
 
-function startRound(){
-  var k=LEVELS[save.level].ops,sub=curSub(),p=null;
-  while(!(p=newPuzzle(k,sub))&&sub>0)sub--;   // lukt een sublevel niet, dan een lager sublevel
-  if(!p)p={nums:[1,2,3,4,5,6],target:60,steps:["1 + 2 = 3","3 × 4 = 12","12 × 5 = 60"],solution:"((1 + 2) × 4) × 5 = 60"};
-  st.sub=sub;
+function startLevel(n){
+  var ni=save.level;
+  n=Math.max(1,Math.min(LV,n|0));
+  if(!unlocked(ni,n))n=highestUnlocked(ni);
+  var p=levelPuzzle(ni,n);
+  st.lvl=n;st.sub=p.sub;
   st.target=p.target;st.start=p.nums;st.solution=p.solution;st.steps=p.steps;st.over=false;
+  prog.cur[ni]=n;persistProg();
   resetBoard();
   countTo($("target"),p.target,500);
-  $("modal").classList.remove("open");
+  $("modal").classList.remove("open");$("picker").classList.remove("open");
   head();
 }
 function head(){
-  $("round").textContent=save.rounds+1;$("score").textContent=save.score;$("rec").textContent=save.record;
+  $("round").textContent=st.lvl;$("score").textContent=save.score;$("rec").textContent=save.record;
   $("snd").textContent=save.sound?"🔊":"🔇";
   var l=$("levels");l.innerHTML="";
   LEVELS.forEach(function(lv,i){
     var b=document.createElement("button");b.className="lv"+(i===save.level?" sel":"");
     b.innerHTML=lv.n+"<small>"+new Array(i+2).join("★")+"</small>";
-    b.addEventListener("click",function(){if(i===save.level)return;save.level=i;persist();SND.pick();startRound()});
+    b.addEventListener("click",function(){if(i===save.level)return;save.level=i;persist();SND.pick();startLevel(prog.cur[i])});
     l.appendChild(b);
   });
-  var sb=$("subs");sb.innerHTML="";
-  var top=maxSub(LEVELS[save.level].ops);
-  if(top>0)for(var j=0;j<=top;j++)(function(j){
-    var c=document.createElement("button");c.className="sb"+(j===st.sub?" sel":"");
-    c.textContent=SUBS[j].label;
-    c.addEventListener("click",function(){if(j===st.sub)return;save.sub=j;persist();SND.pick();startRound()});
-    sb.appendChild(c);
-  })(j);
 }
 function resetBoard(){
   st.items=st.start.map(function(v){return{v:v,fresh:false,res:false}});
@@ -403,25 +443,68 @@ function finish(){
   var ans=st.items[st.items.length-1].v,d=Math.abs(ans-st.target);
   var sc=Math.pow(10,st.sub),opsM=LEVELS[save.level].ops-1,subM=SUBS[st.sub].mult;   // 2 bew.=×1 … 5 bew.=×4; sublevel ×1, ×2, ×3
   var p=points(d,sc)*opsM*subM;
-  save.score+=p;save.rounds++;
-  if(p>save.record)save.record=p;
-  persist();head();
+  var ni=save.level,n=st.lvl,prev=bestPts(ni,n),gain=Math.max(0,p-prev);   // alleen verbetering telt, zo kun je niet "farmen"
   var stars=d===0?3:d<=5*sc?2:d<=25*sc?1:0;
+  var opened=stars>=1&&n<LV&&!unlocked(ni,n+1);
+  save.score+=gain;save.rounds++;
+  if(p>save.record)save.record=p;
+  if(stars>bestStars(ni,n))prog.s[ni]=prog.s[ni].substr(0,n-1)+stars+prog.s[ni].substr(n);
+  for(var z=0;z<LV;z++)if(typeof prog.p[ni][z]!=="number")prog.p[ni][z]=0;
+  prog.p[ni][n-1]=Math.max(prev,p);
+  persist();persistProg();head();
   setStars(stars);
   $("mTitle").textContent=d===0?"Raak! 🎯":d<=5*sc?"Bijna! 👏":d<=25*sc?"Niet slecht":"Volgende keer beter";
-  $("mText").textContent=d===0?"Precies "+st.target+".":"Verschil met "+st.target+": "+d;
-  $("mPts").textContent="+"+p+" punten · ×"+opsM+" bewerkingen · ×"+subM+" sublevel";
-  fillSteps(d===0?[]:[]);
+  $("mText").textContent=(d===0?"Precies "+st.target+".":"Verschil met "+st.target+": "+d)+(opened?"\nLevel "+(n+1)+" is vrijgespeeld 🔓":stars===0?"\nHaal minstens 1 ster voor het volgende level":"")+(stars>=1&&n===LV?"\nAlle "+LV+" levels van dit niveau gehaald 🏆":"");
+  $("mPts").textContent="+"+gain+" punten · ×"+opsM+" bewerkingen · ×"+subM+" sublevel"+(prev>0?" · eerder "+prev:"");
+  setButtons(stars>=1?(n<LV?"next":"levels"):"retry");
+  fillSteps([]);
   $("mHelp").textContent=d===0?"":"Een oplossing: "+st.solution;
   $("modal").classList.add("open");
   countTo($("mNum"),ans,600);
   if(d===0){SND.win();confetti();vib([20,40,20])}else if(stars>0){SND.ok();vib(15)}else{SND.lose();vib(15)}
 }
+function setButtons(mode){
+  var nx=$("next"),ag=$("again");
+  nx.textContent=mode==="next"?"Volgend level ▶":mode==="levels"?"Naar levels":"Opnieuw proberen";
+  nx.setAttribute("data-mode",mode);
+  ag.style.display=mode==="retry"?"none":"";
+}
+function openPicker(){
+  var ni=save.level,body=$("pkBody");body.innerHTML="";
+  $("pkTitle").textContent="Levels · "+LEVELS[ni].n;
+  var done=0,stars=0,n;
+  for(n=1;n<=LV;n++){var bs=bestStars(ni,n);if(bs>=1)done++;stars+=bs}
+  $("pkStat").textContent=done+"/"+LV+" gehaald · "+stars+"/"+(LV*3)+" ★ · "+save.rounds+" rondes gespeeld";
+  var top=maxSub(LEVELS[ni].ops),curBtn=null;
+  for(var sb=0;sb<=top;sb++){
+    var from=0,to=0;
+    for(n=1;n<=LV;n++)if(subForLevel(ni,n)===sb){if(!from)from=n;to=n}
+    if(!from)continue;
+    var cnt=0;for(n=from;n<=to;n++)if(bestStars(ni,n)>=1)cnt++;
+    var h=document.createElement("div");h.className="pkh";
+    h.innerHTML="<b>Doel "+SUBS[sb].label+"</b><span>level "+from+"–"+to+" · "+cnt+"/"+(to-from+1)+"</span>";
+    body.appendChild(h);
+    var g=document.createElement("div");g.className="lgrid";
+    for(n=from;n<=to;n++)(function(n){
+      var b=document.createElement("button"),bs=bestStars(ni,n),open=unlocked(ni,n);
+      b.className="lb"+(bs>=1?" done":"")+(n===st.lvl?" cur":"")+(open?"":" lock");
+      b.innerHTML=(open?n:"🔒")+"<small>"+(open?(bs?new Array(bs+1).join("★"):"·"):"")+"</small>";
+      b.disabled=!open;
+      b.setAttribute("aria-label","Level "+n+(open?"":" vergrendeld"));
+      b.addEventListener("click",function(){SND.pick();startLevel(n)});
+      g.appendChild(b);
+      if(n===st.lvl)curBtn=b;
+    })(n);
+    body.appendChild(g);
+  }
+  $("picker").classList.add("open");
+  if(curBtn&&curBtn.scrollIntoView)try{curBtn.scrollIntoView({block:"center"})}catch(e){}
+}
 function giveUp(){
   if(st.over)return;
-  if(!confirm("Antwoord bekijken? Deze ronde levert 0 punten op."))return;
+  if(!confirm("Antwoord bekijken? Dit level levert nu 0 punten op."))return;
   st.over=true;save.rounds++;persist();head();
-  setStars(0);
+  setStars(0);setButtons("retry");
   $("mTitle").textContent="Zo kon het";
   $("mText").textContent="Doel";
   $("mPts").textContent="0 punten · antwoord bekeken";
@@ -434,16 +517,27 @@ $("show").addEventListener("click",giveUp);
 $("undo").addEventListener("click",undo);
 $("reset").addEventListener("click",function(){if(!st.over)resetBoard()});
 $("done").addEventListener("click",finish);
-$("next").addEventListener("click",function(){SND.pick();startRound()});
+$("next").addEventListener("click",function(){
+  SND.pick();var m=$("next").getAttribute("data-mode");
+  if(m==="next")startLevel(st.lvl+1);else if(m==="levels"){$("modal").classList.remove("open");openPicker()}else startLevel(st.lvl);
+});
+$("again").addEventListener("click",function(){SND.pick();startLevel(st.lvl)});
+$("lvls").addEventListener("click",function(){SND.pick();$("modal").classList.remove("open");openPicker()});
+$("lvbtn").addEventListener("click",function(){SND.pick();openPicker()});
+$("pkClose").addEventListener("click",function(){$("picker").classList.remove("open")});
 $("snd").addEventListener("click",function(){save.sound=save.sound?0:1;persist();head();SND.pick()});
 $("wipe").addEventListener("click",function(){
-  if(confirm("Score en aantal rondes wissen?")){save.score=0;save.rounds=0;save.record=0;persist();startRound()}
+  if(confirm("Score, rondes en voortgang van alle levels wissen?")){
+    save.score=0;save.rounds=0;save.record=0;persist();
+    prog.s=[0,1,2,3].map(function(){return new Array(LV+1).join("0")});prog.p=[[],[],[],[]];prog.cur=[1,1,1,1];persistProg();
+    startLevel(1);
+  }
 });
 ["gesturestart","gesturechange"].forEach(function(ev){document.addEventListener(ev,function(e){e.preventDefault()})});
 var lastTouch=0;
 document.addEventListener("touchend",function(e){var n=Date.now();if(n-lastTouch<350)e.preventDefault();lastTouch=n},{passive:false});
-window.__gs={newPuzzle:newPuzzle,minOps:minOps,maxSub:maxSub,SUBS:SUBS,state:function(){return st}};
-startRound();
+window.__gs={newPuzzle:newPuzzle,minOps:minOps,maxSub:maxSub,SUBS:SUBS,levelPuzzle:levelPuzzle,subForLevel:subForLevel,state:function(){return st}};
+startLevel(Math.min(prog.cur[save.level],highestUnlocked(save.level)));
 })();
 </script>
 </body>
