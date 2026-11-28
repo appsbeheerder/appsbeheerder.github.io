@@ -40,6 +40,10 @@ body{min-height:100vh;min-height:100dvh;overflow-x:hidden;
 .lv{border:0;background:none;color:var(--mute);border-radius:14px;padding:7px 2px;font:700 12px/1.2 var(--font);transition:background .2s,color .2s,box-shadow .2s}
 .lv small{display:block;font-size:10px;font-weight:600;letter-spacing:2px;color:var(--gold);opacity:.85;margin-top:2px}
 .lv.sel{background:linear-gradient(180deg,#8b5cf6,#6d28d9);color:#fff;box-shadow:0 0 18px rgba(139,92,246,.6)}
+.subs{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.subs:empty{display:none}
+.sb{border:1px solid var(--glass-b);background:var(--glass);color:var(--mute);border-radius:999px;padding:6px 12px;font:700 12px var(--font);transition:background .2s,color .2s,box-shadow .2s}
+.sb.sel{background:linear-gradient(180deg,#2dd4bf,#0d9488);color:#042f2a;border-color:transparent;box-shadow:0 0 14px rgba(45,212,191,.5)}
 .panel{background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.04));border:1px solid var(--glass-b);border-radius:26px;padding:12px 16px 14px;text-align:center;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 18px 50px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.18)}
 .panel small{display:block;font-size:12px;letter-spacing:.32em;color:var(--mute);font-weight:700}
 .tn{font-size:clamp(54px,16vw,78px);font-weight:900;line-height:1.05;letter-spacing:-2px;font-variant-numeric:tabular-nums;
@@ -50,7 +54,7 @@ body{min-height:100vh;min-height:100dvh;overflow-x:hidden;
 .best{min-height:20px;margin-top:8px;font-size:14px;color:var(--mute)}
 .best b{color:var(--text)}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
-.num{height:clamp(52px,9.5vh,80px);border:0;border-radius:20px;color:#fff;font:800 clamp(26px,7.5vw,34px)/1 var(--font);font-variant-numeric:tabular-nums;
+.num{padding:0;overflow:hidden;height:clamp(52px,9.5vh,80px);border:0;border-radius:20px;color:#fff;font:800 clamp(26px,7.5vw,34px)/1 var(--font);font-variant-numeric:tabular-nums;
   background:linear-gradient(180deg,#7482ff,#4d55d9);box-shadow:0 6px 0 #2c3194,0 12px 24px rgba(60,70,220,.35),inset 0 1px 0 rgba(255,255,255,.4);
   transition:transform .08s,box-shadow .08s,background .15s}
 .num:active{transform:translateY(5px);box-shadow:0 1px 0 #2c3194,0 4px 10px rgba(60,70,220,.3),inset 0 1px 0 rgba(255,255,255,.4)}
@@ -107,6 +111,7 @@ body{min-height:100vh;min-height:100dvh;overflow-x:hidden;
     <button class="icon" id="snd" aria-label="Geluid aan of uit">🔊</button>
   </header>
   <div class="levels" id="levels"></div>
+  <div class="subs" id="subs"></div>
   <section class="panel">
     <small>DOEL</small>
     <div class="tn" id="target">0</div>
@@ -140,13 +145,19 @@ body{min-height:100vh;min-height:100dvh;overflow-x:hidden;
 "use strict";
 var OPS=["+","−","×","÷"],N=6,OPCOL=["#4ade80","#fb7185","#fbbf24","#38bdf8"];
 var LEVELS=[{n:"Makkelijk",ops:2},{n:"Gemiddeld",ops:3},{n:"Moeilijk",ops:4},{n:"Expert",ops:5}];
+// Sublevels: bereik van het doel. Met k bewerkingen gebruik je k+1 getallen (elk max. 9),
+// dus de grootste mogelijke uitkomst is 9^(k+1). Een sublevel bestaat alleen als dat bereik te halen is.
+var SUBS=[{lo:1,hi:999,mult:1,label:"1–999"},{lo:1000,hi:9999,mult:2,label:"1000–9999"},{lo:10000,hi:99999,mult:3,label:"10000–99999"}];
+function subOk(k,i){return Math.pow(9,k+1)>=SUBS[i].lo}
+function maxSub(k){var m=0;for(var i=0;i<SUBS.length;i++)if(subOk(k,i))m=i;return m}
 var $=function(id){return document.getElementById(id)};
 var reduced=false;try{reduced=matchMedia("(prefers-reduced-motion: reduce)").matches}catch(e){}
 // Opslag (localStorage); werkt ook als opslag geblokkeerd is
-var save={score:0,rounds:0,record:0,level:1,sound:1};
+var save={score:0,rounds:0,record:0,level:1,sub:0,sound:1};
 try{var raw=localStorage.getItem("gs_save");if(raw){var o=JSON.parse(raw);for(var k in save)if(typeof o[k]==="number")save[k]=o[k]}}catch(e){}
 function persist(){try{localStorage.setItem("gs_save",JSON.stringify(save))}catch(e){}}
-var st={target:0,start:[],items:[],hist:[],sel:null,op:null,log:[],solution:"",steps:[],over:false};
+function curSub(){return Math.min(save.sub,maxSub(LEVELS[save.level].ops))}
+var st={sub:0,target:0,start:[],items:[],hist:[],sel:null,op:null,log:[],solution:"",steps:[],over:false};
 
 // ---------- geluid ----------
 var ac=null;
@@ -235,19 +246,24 @@ function minOps(nums,target,maxOps){
       if(pop(m)===p&&S[m].has(target))return p-1;
   return null;
 }
-// Maakt een puzzel waarvan de kortste oplossing precies k bewerkingen heeft (niet minder).
-function newPuzzle(k){
-  for(var tries=0;tries<4000;tries++){
+// Maakt een puzzel waarvan de kortste oplossing precies k bewerkingen heeft (niet minder)
+// en waarvan het doel in het bereik van sublevel "sub" ligt. Geeft null als het niet lukt.
+function newPuzzle(k,sub){
+  var R=SUBS[sub],high=sub>0;
+  for(var tries=0;tries<30000;tries++){
     var nums=[];
     for(var i=0;i<N;i++)nums.push(rnd(1,9));
-    var idx=nums.map(function(_,i){return i}).sort(function(){return Math.random()-.5}).slice(0,k+1);
-    var pool=idx.map(function(i){return{v:nums[i],e:String(nums[i]),st:[]}});
+    var order=nums.map(function(_,q){return q});
+    if(high&&Math.random()<.8)order.sort(function(x,y){return nums[y]-nums[x]});
+    else order.sort(function(){return Math.random()-.5});
+    var idx=order.slice(0,k+1);
+    var pool=idx.map(function(q){return{v:nums[q],e:String(nums[q]),st:[]}});
     var ok=true;
     for(var step=0;step<k;step++){
       var done=false;
       for(var t=0;t<30&&!done;t++){
         var i1=rnd(0,pool.length-1),i2;do{i2=rnd(0,pool.length-1)}while(i2===i1);
-        var o=rnd(0,3),r=apply(pool[i1].v,o,pool[i2].v);
+        var o=(high&&Math.random()<.7)?2:rnd(0,3),r=apply(pool[i1].v,o,pool[i2].v);
         if(r===null)continue;
         var e="("+pool[i1].e+" "+OPS[o]+" "+pool[i2].e+")";
         var st=pool[i1].st.concat(pool[i2].st,[pool[i1].v+" "+OPS[o]+" "+pool[i2].v+" = "+r]);
@@ -258,15 +274,18 @@ function newPuzzle(k){
     }
     if(!ok||pool.length!==1)continue;
     var last=pool[0];
-    if(last.v<1||nums.indexOf(last.v)>=0)continue;
+    if(last.v<R.lo||last.v>R.hi||nums.indexOf(last.v)>=0)continue;
     if(minOps(nums,last.v,k-1)!==null)continue;   // er is een kortere route: te makkelijk voor dit niveau
     return{nums:nums,target:last.v,steps:last.st,solution:last.e.replace(/^\((.*)\)$/,"$1")+" = "+last.v};
   }
-  return{nums:[1,2,3,4,5,6],target:60,steps:["1 + 2 = 3","3 × 4 = 12","12 × 5 = 60"],solution:"((1 + 2) × 4) × 5 = 60"};
+  return null;
 }
 
 function startRound(){
-  var p=newPuzzle(LEVELS[save.level].ops);
+  var k=LEVELS[save.level].ops,sub=curSub(),p=null;
+  while(!(p=newPuzzle(k,sub))&&sub>0)sub--;   // lukt een sublevel niet, dan een lager sublevel
+  if(!p)p={nums:[1,2,3,4,5,6],target:60,steps:["1 + 2 = 3","3 × 4 = 12","12 × 5 = 60"],solution:"((1 + 2) × 4) × 5 = 60"};
+  st.sub=sub;
   st.target=p.target;st.start=p.nums;st.solution=p.solution;st.steps=p.steps;st.over=false;
   resetBoard();
   countTo($("target"),p.target,500);
@@ -283,6 +302,14 @@ function head(){
     b.addEventListener("click",function(){if(i===save.level)return;save.level=i;persist();SND.pick();startRound()});
     l.appendChild(b);
   });
+  var sb=$("subs");sb.innerHTML="";
+  var top=maxSub(LEVELS[save.level].ops);
+  if(top>0)for(var j=0;j<=top;j++)(function(j){
+    var c=document.createElement("button");c.className="sb"+(j===st.sub?" sel":"");
+    c.textContent=SUBS[j].label;
+    c.addEventListener("click",function(){if(j===st.sub)return;save.sub=j;persist();SND.pick();startRound()});
+    sb.appendChild(c);
+  })(j);
 }
 function resetBoard(){
   st.items=st.start.map(function(v){return{v:v,fresh:false,res:false}});
@@ -295,6 +322,7 @@ function render(){
     var b=document.createElement("button");
     b.className="num"+(st.sel===i?" sel":"")+(it.res?" res":"")+(it.fresh?" new":"");
     b.textContent=String(it.v);
+    var len=String(it.v).length;if(len>=5)b.style.fontSize=len>=8?"13px":len>=7?"16px":len>=6?"19px":"23px";
     b.addEventListener("click",function(){pickNum(i)});
     g.appendChild(b);
   });
@@ -310,7 +338,7 @@ function render(){
   var best=$("best"),fill=$("meterFill");
   var last=st.hist.length?st.items[st.items.length-1].v:null;
   if(last===null){
-    best.innerHTML="Kortste oplossing: <b>"+LEVELS[save.level].ops+"</b> bewerkingen";
+    best.innerHTML="Kortste oplossing: <b>"+LEVELS[save.level].ops+"</b> bewerkingen · "+SUBS[st.sub].label;
     fill.style.width="0%";
   }else{
     var d=Math.abs(last-st.target),ratio=Math.max(0,1-d/Math.max(1,Math.abs(st.target)));
@@ -357,8 +385,9 @@ function undo(){
   if(!st.hist.length||st.over)return;
   st.items=JSON.parse(st.hist.pop());st.log.pop();st.sel=null;st.op=null;render();
 }
-function points(d){
-  if(d===0)return 10;if(d<=2)return 8;if(d<=5)return 6;if(d<=10)return 4;if(d<=25)return 2;return d<=50?1:0;
+// Marges schalen mee met het sublevel (x1, x10, x100): bij grotere doelen is een groter verschil nog steeds "dichtbij".
+function points(d,sc){
+  if(d===0)return 10;if(d<=2*sc)return 8;if(d<=5*sc)return 6;if(d<=10*sc)return 4;if(d<=25*sc)return 2;return d<=50*sc?1:0;
 }
 function setStars(n){
   var h="",i;for(i=0;i<3;i++)h+=i<n?"<b>★</b>":"★";
@@ -371,15 +400,16 @@ function fillSteps(list){
 function finish(){
   if(st.over||!st.hist.length)return;st.over=true;
   var ans=st.items[st.items.length-1].v,d=Math.abs(ans-st.target);
-  var mult=LEVELS[save.level].ops-1,p=points(d)*mult;   // 2 bew.=×1 … 5 bew.=×4
+  var sc=Math.pow(10,st.sub),opsM=LEVELS[save.level].ops-1,subM=SUBS[st.sub].mult;   // 2 bew.=×1 … 5 bew.=×4; sublevel ×1, ×2, ×3
+  var p=points(d,sc)*opsM*subM;
   save.score+=p;save.rounds++;
   if(p>save.record)save.record=p;
   persist();head();
-  var stars=d===0?3:d<=5?2:d<=25?1:0;
+  var stars=d===0?3:d<=5*sc?2:d<=25*sc?1:0;
   setStars(stars);
-  $("mTitle").textContent=d===0?"Raak! 🎯":d<=5?"Bijna! 👏":d<=25?"Niet slecht":"Volgende keer beter";
+  $("mTitle").textContent=d===0?"Raak! 🎯":d<=5*sc?"Bijna! 👏":d<=25*sc?"Niet slecht":"Volgende keer beter";
   $("mText").textContent=d===0?"Precies "+st.target+".":"Verschil met "+st.target+": "+d;
-  $("mPts").textContent="+"+p+" punten · ×"+mult+" niveau";
+  $("mPts").textContent="+"+p+" punten · ×"+opsM+" bewerkingen · ×"+subM+" sublevel";
   fillSteps(d===0?[]:[]);
   $("mHelp").textContent=d===0?"":"Een oplossing: "+st.solution;
   $("modal").classList.add("open");
@@ -411,7 +441,7 @@ $("wipe").addEventListener("click",function(){
 ["gesturestart","gesturechange"].forEach(function(ev){document.addEventListener(ev,function(e){e.preventDefault()})});
 var lastTouch=0;
 document.addEventListener("touchend",function(e){var n=Date.now();if(n-lastTouch<350)e.preventDefault();lastTouch=n},{passive:false});
-window.__gs={newPuzzle:newPuzzle,minOps:minOps,state:function(){return st}};
+window.__gs={newPuzzle:newPuzzle,minOps:minOps,maxSub:maxSub,SUBS:SUBS,state:function(){return st}};
 startRound();
 })();
 </script>
