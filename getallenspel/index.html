@@ -52,6 +52,8 @@ header b{color:var(--text);font-size:16px}
 .levels{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0 0}
 .lv{height:38px;border:0;border-radius:10px;background:var(--card);color:var(--mute);font-size:13px;font-weight:600}
 .lv.sel{background:var(--acc);color:#0f172a}
+.show{width:100%;margin-top:10px;height:46px;font-size:15px;color:var(--warn)}
+#mText{white-space:pre-line}
 .wipe{background:none;border:0;color:var(--mute);font-size:12px;margin-top:8px;padding:6px;text-decoration:underline}
 .num{height:72px!important;font-size:30px!important}
 .target .n{font-size:64px!important}
@@ -70,6 +72,7 @@ header b{color:var(--text);font-size:16px}
   <button class="btn" id="reset">Opnieuw</button>
   <button class="btn main" id="done">Klaar</button>
 </div>
+<button class="btn show" id="show">💡 Laat het antwoord zien</button>
 <button class="wipe" id="wipe">Wis opgeslagen score</button>
 <div class="modal" id="modal"><div class="box">
   <h2 id="mTitle"></h2><div class="big" id="mNum"></div><p id="mText"></p><p id="mPts"></p>
@@ -99,13 +102,44 @@ function apply(a,op,b){
   }
   return r;
 }
-// Genereert altijd een oplossing: eerst een route met "k" bewerkingen, dan pas het doel.
+function pop(m){var c=0;while(m){c+=m&1;m>>=1}return c}
+// Alle waarden die met een deelverzameling van de getallen te maken zijn (tot en met maxPop getallen).
+function solveSets(nums,maxPop){
+  var S=[],full=(1<<N)-1,m,sub,other;
+  for(m=1;m<=full;m++)S[m]=null;
+  for(var i=0;i<N;i++)S[1<<i]=new Set([nums[i]]);
+  for(var p=2;p<=maxPop;p++){
+    for(m=1;m<=full;m++){
+      if(pop(m)!==p)continue;
+      var set=new Set();
+      for(sub=(m-1)&m;sub>0;sub=(sub-1)&m){
+        other=m^sub;if(sub<other)continue;
+        S[sub].forEach(function(a){S[other].forEach(function(b){
+          set.add(a+b);set.add(a-b);set.add(b-a);set.add(a*b);
+          if(b!==0&&a%b===0)set.add(a/b);
+          if(a!==0&&b%a===0)set.add(b/a);
+        })});
+      }
+      S[m]=set;
+    }
+  }
+  return S;
+}
+// Kortste oplossing in aantal bewerkingen (tot maxOps), anders null.
+function minOps(nums,target,maxOps){
+  var S=solveSets(nums,maxOps+1);
+  for(var p=1;p<=maxOps+1;p++)
+    for(var m=1;m<(1<<N);m++)
+      if(pop(m)===p&&S[m].has(target))return p-1;
+  return null;
+}
+// Maakt een puzzel waarvan de kortste oplossing precies k bewerkingen heeft (niet minder).
 function newPuzzle(k){
-  for(var tries=0;tries<5000;tries++){
+  for(var tries=0;tries<4000;tries++){
     var nums=[];
     for(var i=0;i<N;i++)nums.push(rnd(1,9));
     var idx=nums.map(function(_,i){return i}).sort(function(){return Math.random()-.5}).slice(0,k+1);
-    var pool=idx.map(function(i){return{v:nums[i],e:String(nums[i])}});
+    var pool=idx.map(function(i){return{v:nums[i],e:String(nums[i]),st:[]}});
     var ok=true;
     for(var step=0;step<k;step++){
       var done=false;
@@ -114,22 +148,24 @@ function newPuzzle(k){
         var o=rnd(0,3),r=apply(pool[i1].v,o,pool[i2].v);
         if(r===null)continue;
         var e="("+pool[i1].e+" "+OPS[o]+" "+pool[i2].e+")";
+        var st=pool[i1].st.concat(pool[i2].st,[pool[i1].v+" "+OPS[o]+" "+pool[i2].v+" = "+r]);
         pool=pool.filter(function(_,q){return q!==i1&&q!==i2});
-        pool.push({v:r,e:e});done=true;
+        pool.push({v:r,e:e,st:st});done=true;
       }
       if(!done){ok=false;break}
     }
     if(!ok||pool.length!==1)continue;
     var last=pool[0];
-    if(nums.indexOf(last.v)>=0)continue;
-    return{nums:nums,target:last.v,solution:last.e.replace(/^\((.*)\)$/,"$1")+" = "+last.v};
+    if(last.v<1||nums.indexOf(last.v)>=0)continue;
+    if(minOps(nums,last.v,k-1)!==null)continue;   // er is een kortere route: te makkelijk voor dit niveau
+    return{nums:nums,target:last.v,steps:last.st,solution:last.e.replace(/^\((.*)\)$/,"$1")+" = "+last.v};
   }
-  return{nums:[1,2,3,4,5,6],target:60,solution:"((1 + 2) × 4) × 5 = 60"};
+  return{nums:[1,2,3,4,5,6],target:60,steps:["1 + 2 = 3","3 × 4 = 12","12 × 5 = 60"],solution:"((1 + 2) × 4) × 5 = 60"};
 }
 
 function startRound(){
   var p=newPuzzle(LEVELS[save.level].ops);
-  st.target=p.target;st.start=p.nums;st.solution=p.solution;st.over=false;
+  st.target=p.target;st.start=p.nums;st.solution=p.solution;st.steps=p.steps;st.over=false;
   resetBoard();
   $("target").textContent=p.target;
   $("modal").classList.remove("show");
@@ -170,7 +206,7 @@ function render(){
   });
   var best=$("best");best.className="best";
   var last=st.hist.length?st.items[st.items.length-1].v:null;
-  best.innerHTML=last===null?"Oplossing mogelijk met <b>"+LEVELS[save.level].ops+"</b> bewerkingen"
+  best.innerHTML=last===null?"Kortste oplossing: <b>"+LEVELS[save.level].ops+"</b> bewerkingen"
     :"Laatste uitkomst: <b>"+last+"</b> · verschil <b>"+Math.abs(last-st.target)+"</b>";
   var log=$("log");log.innerHTML="";
   st.log.forEach(function(l){var d=document.createElement("div");d.textContent=l;log.appendChild(d)});
@@ -230,6 +266,18 @@ function finish(){
   $("modal").classList.add("show");
   vib(d===0?[20,40,20]:15);
 }
+function giveUp(){
+  if(st.over)return;
+  if(!confirm("Antwoord bekijken? Deze ronde levert 0 punten op."))return;
+  st.over=true;save.rounds++;persist();head();
+  $("mTitle").textContent="Zo kon het";
+  $("mNum").textContent=String(st.target);
+  $("mText").textContent=st.steps.join("\n");
+  $("mPts").textContent="0 punten (antwoord bekeken)";
+  $("mHelp").textContent=st.solution;
+  $("modal").classList.add("show");
+}
+$("show").addEventListener("click",giveUp);
 $("undo").addEventListener("click",undo);
 $("reset").addEventListener("click",function(){if(!st.over)resetBoard()});
 $("done").addEventListener("click",finish);
@@ -240,7 +288,7 @@ $("wipe").addEventListener("click",function(){
 ["gesturestart","gesturechange"].forEach(function(ev){document.addEventListener(ev,function(e){e.preventDefault()})});
 var lastTouch=0;
 document.addEventListener("touchend",function(e){var n=Date.now();if(n-lastTouch<350)e.preventDefault();lastTouch=n},{passive:false});
-window.__gs={newPuzzle:newPuzzle};
+window.__gs={newPuzzle:newPuzzle,minOps:minOps};
 startRound();
 })();
 </script>
