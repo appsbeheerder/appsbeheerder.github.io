@@ -79,6 +79,7 @@ body{min-height:100vh;min-height:100dvh;overflow-x:hidden;
 .btn.main{border:0;background:linear-gradient(180deg,#4ade80,#16a34a);color:#04210f;box-shadow:0 5px 0 #0f6b32,0 10px 22px rgba(34,197,94,.35);font-size:17px}
 .btn.main:active{transform:translateY(4px);box-shadow:0 1px 0 #0f6b32}
 .foot{text-align:center}
+.copy{margin-top:2px;font-size:11px;color:var(--mute);opacity:.6;letter-spacing:.02em}
 .wipe{background:none;border:0;color:var(--mute);font:12px var(--font);padding:4px;text-decoration:underline;opacity:.7}
 .modal{position:fixed;inset:0;display:none;overflow-y:auto;-webkit-overflow-scrolling:touch;z-index:20;background:rgba(5,8,22,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
   padding:max(env(safe-area-inset-top),16px) 16px max(env(safe-area-inset-bottom),16px)}
@@ -127,7 +128,7 @@ body{min-height:100vh;min-height:100dvh;overflow-x:hidden;
     <button class="btn hint" id="show" aria-label="Laat het antwoord zien" title="Laat het antwoord zien">💡</button>
     <button class="btn main" id="done">Klaar ✓</button>
   </div>
-  <div class="foot"><button class="wipe" id="wipe">Wis opgeslagen score</button></div>
+  <div class="foot"><button class="wipe" id="wipe">Wis opgeslagen score</button><div class="copy">© 2026 appsbeheerder · Alle rechten voorbehouden</div></div>
 </main>
 <div class="modal" id="modal"><div class="box">
   <div class="stars" id="mStars"></div>
