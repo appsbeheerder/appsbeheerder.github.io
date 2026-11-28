@@ -79,7 +79,7 @@ header b{color:var(--text);font-size:16px}
 <script>
 (function(){
 "use strict";
-var OPS=["+","−","×","÷"],MIN=1,MAX=999,N=6;
+var OPS=["+","−","×","÷"],N=6;
 var LEVELS=[{n:"Makkelijk",ops:2},{n:"Gemiddeld",ops:3},{n:"Moeilijk",ops:4},{n:"Expert",ops:5}];
 var $=function(id){return document.getElementById(id)};
 // Opslag (localStorage); werkt ook als opslag geblokkeerd is
@@ -89,7 +89,6 @@ function persist(){try{localStorage.setItem("gs_save",JSON.stringify(save))}catc
 var st={target:0,start:[],items:[],hist:[],sel:null,op:null,log:[],solution:"",over:false};
 
 function rnd(a,b){return a+Math.floor(Math.random()*(b-a+1))}
-var MIN=1,MAX=999;
 function apply(a,op,b){
   var r;
   switch(op){
@@ -98,14 +97,13 @@ function apply(a,op,b){
     case 2:r=a*b;break;
     default:r=(b!==0&&a%b===0)?a/b:null;
   }
-  return(r!==null&&r>=MIN&&r<=MAX)?r:null;
+  return r;
 }
 // Genereert altijd een oplossing: eerst een route met "k" bewerkingen, dan pas het doel.
 function newPuzzle(k){
   for(var tries=0;tries<5000;tries++){
     var nums=[];
-    for(var i=0;i<N;i++)nums.push(rnd(1,10));
-    if(Math.random()<.6)nums[rnd(0,N-1)]=[25,50,75,100][rnd(0,3)];
+    for(var i=0;i<N;i++)nums.push(rnd(1,9));
     var idx=nums.map(function(_,i){return i}).sort(function(){return Math.random()-.5}).slice(0,k+1);
     var pool=idx.map(function(i){return{v:nums[i],e:String(nums[i])}});
     var ok=true;
@@ -124,7 +122,6 @@ function newPuzzle(k){
     if(!ok||pool.length!==1)continue;
     var last=pool[0];
     if(nums.indexOf(last.v)>=0)continue;
-    if(k>=3&&last.v<20)continue;
     return{nums:nums,target:last.v,solution:last.e.replace(/^\((.*)\)$/,"$1")+" = "+last.v};
   }
   return{nums:[1,2,3,4,5,6],target:60,solution:"((1 + 2) × 4) × 5 = 60"};
@@ -190,7 +187,7 @@ function pickNum(i){
   var a=st.items[st.sel].v,b=st.items[i].v,r=apply(a,st.op,b);
   if(r===null){
     vib(40);
-    flash(st.op===3?"Delen moet precies uitkomen":"Uitkomst moet tussen 1 en 999 liggen");
+    flash("Delen moet precies uitkomen (hele getallen)");
     st.op=null;render();return;
   }
   st.hist.push(JSON.stringify(st.items));
