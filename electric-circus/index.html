@@ -28,17 +28,16 @@
     -webkit-user-select: none; user-select: none;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
   }
-  .splash {
+  .splash { cursor: default;
     position: fixed; inset: 0;
     height: 100vh; height: 100dvh;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: env(safe-area-inset-top) 24px env(safe-area-inset-bottom);
+    padding: env(safe-area-inset-top) 24px calc(env(safe-area-inset-bottom) + 200px);
     text-align: center;
     background:
       radial-gradient(120% 70% at 50% 110%, rgba(255,46,154,.35), transparent 60%),
       radial-gradient(90% 60% at 50% -10%, rgba(37,232,255,.28), transparent 60%),
       var(--bg);
-    cursor: pointer;
   }
 
   /* Spotlights */
@@ -106,6 +105,60 @@
     opacity: 0;
   }
 
+  /* Zwevend hart */
+  .love {
+    position: absolute; z-index: 4; left: 0; right: 0;
+    bottom: calc(env(safe-area-inset-bottom) + 58px);
+    display: flex; flex-direction: column; align-items: center; gap: 12px;
+    pointer-events: none;
+  }
+  .heart {
+    pointer-events: auto; position: relative; width: 62px; height: 62px;
+    background: none; border: 0; cursor: pointer; opacity: 0; padding: 0;
+    animation: none;
+  }
+  .heart svg { width: 100%; height: 100%; display: block; overflow: visible;
+    filter: drop-shadow(0 0 8px var(--pink)) drop-shadow(0 0 22px var(--pink));
+    transform-origin: 50% 55%; }
+  .heart:focus-visible { outline: 2px solid var(--cyan); outline-offset: 8px; border-radius: 50%; }
+  .ring-pulse {
+    position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px 0 0 -31px;
+    border-radius: 50%; border: 2px solid var(--pink); opacity: 0; pointer-events: none;
+  }
+  .spark {
+    position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3px 0 0 -3px;
+    border-radius: 50%; pointer-events: none; opacity: 0;
+    background: var(--c); box-shadow: 0 0 8px var(--c), 0 0 16px var(--c);
+    animation: burst 1.3s cubic-bezier(.1,.7,.3,1) forwards;
+  }
+  @keyframes burst {
+    0% { opacity: 1; transform: translate(0,0) scale(1); }
+    100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(.2); }
+  }
+  .tagline {
+    min-height: 3.6em; max-width: 19em; margin: 0 auto; padding: 0 16px;
+    font-size: clamp(14px, 4.2vw, 17px); font-weight: 600; letter-spacing: .16em; line-height: 1.45;
+    text-transform: uppercase; color: #fff;
+    text-shadow: 0 0 6px #fff, 0 0 18px var(--pink), 0 0 36px var(--pink);
+  }
+  .tagline .w { display: inline-block; opacity: 0; transform: translateY(10px) scale(.9); filter: blur(4px); }
+  .tagline.go .w { animation: wordin .7s cubic-bezier(.2,1.2,.4,1) forwards; animation-delay: calc(var(--i) * .28s); }
+  @keyframes wordin { to { opacity: 1; transform: none; filter: blur(0); } }
+
+  .playing .heart { animation: heartin 1s ease-out 6.2s forwards; }
+  .playing .heart svg { animation: beat 1.3s ease-in-out 7.2s infinite, float 3.6s ease-in-out 6.2s infinite; }
+  .heart.hit svg { animation: bigbeat .9s ease-out 1, beat 1.3s ease-in-out .9s infinite, float 3.6s ease-in-out infinite; }
+  .heart.hit .ring-pulse { animation: ripple 1.6s ease-out 3; }
+  .heart.hit .ring-pulse:nth-of-type(2) { animation-delay: .25s; }
+  @keyframes heartin { from { opacity: 0; transform: translateY(20px) scale(.5); } to { opacity: 1; transform: none; } }
+  @keyframes beat {
+    0%, 100% { transform: scale(1); } 12% { transform: scale(1.18); } 24% { transform: scale(1); }
+    36% { transform: scale(1.12); } 50% { transform: scale(1); }
+  }
+  @keyframes bigbeat { 0% { transform: scale(1); } 20% { transform: scale(1.6); } 100% { transform: scale(1); } }
+  @keyframes float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -10px; } }
+  @keyframes ripple { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(5); } }
+
   /* Timeline */
   .playing .presenter { animation: rise 1.4s ease-out .5s forwards; }
   .playing .presents  { animation: rise 1.2s ease-out 2.0s forwards; }
@@ -129,7 +182,9 @@
 
   @media (prefers-reduced-motion: reduce) {
     .beam, .ring { animation: none; }
-    .playing .presenter, .playing .presents, .playing .bolt, .playing .word, .playing .hint {
+    .playing .heart svg, .heart.hit svg, .heart.hit .ring-pulse, .spark { animation: none; }
+    .tagline.go .w { animation: none; opacity: 1; transform: none; filter: none; }
+    .playing .heart, .playing .presenter, .playing .presents, .playing .bolt, .playing .word, .playing .hint {
       animation: none; opacity: 1; transform: none;
     }
     .playing .flash { animation: none; }
@@ -158,20 +213,59 @@
     </h1>
   </div>
 
-  <p class="hint">Tik om opnieuw te spelen</p>
+  <div class="love">
+    <button class="heart" id="heart" type="button" aria-label="Tik op het hart">
+      <span class="ring-pulse"></span><span class="ring-pulse"></span>
+      <svg viewBox="0 0 32 29" aria-hidden="true">
+        <path d="M16 28.5C16 28.5 1 19 1 9.2 1 4.6 4.4 1.5 8.5 1.5c3 0 5.7 1.7 7.5 4.5 1.8-2.8 4.5-4.5 7.5-4.5 4.1 0 7.5 3.1 7.5 7.7C31.5 19 16 28.5 16 28.5z" fill="#ff2e9a" stroke="#ffd0e8" stroke-width="1.2"/>
+      </svg>
+    </button>
+    <p class="tagline" id="tagline" aria-live="polite">Connecting energy and people through music</p>
+  </div>
+
+  <p class="hint">Tik op het hart</p>
   <div class="flash"></div>
 </main>
 
 <script>
   (function () {
     var el = document.getElementById('splash');
-    function play() {
-      el.classList.remove('playing');
-      void el.offsetWidth; // herstart de animaties
-      el.classList.add('playing');
+    var heart = document.getElementById('heart');
+    var tag = document.getElementById('tagline');
+    var hint = el.querySelector('.hint');
+    var text = tag.textContent;
+    var colors = ['#ff2e9a', '#25e8ff', '#ffd23f'];
+
+    // Zet elk woord in een eigen span voor de woord-voor-woord animatie
+    tag.setAttribute('aria-label', text);
+    tag.innerHTML = text.split(' ').map(function (w, i) {
+      return '<span class="w" aria-hidden="true" style="--i:' + i + '">' + w + '</span>';
+    }).join(' ');
+
+    el.classList.add('playing');
+
+    function sparks() {
+      for (var i = 0; i < 14; i++) {
+        var s = document.createElement('span');
+        var ang = (Math.PI * 2 * i) / 14 + Math.random() * 0.4;
+        var d = 70 + Math.random() * 60;
+        s.className = 'spark';
+        s.style.setProperty('--x', Math.cos(ang) * d + 'px');
+        s.style.setProperty('--y', Math.sin(ang) * d + 'px');
+        s.style.setProperty('--c', colors[i % 3]);
+        heart.appendChild(s);
+        setTimeout(function (n) { n.remove(); }, 1400, s);
+      }
     }
-    el.addEventListener('click', play);
-    play();
+
+    heart.addEventListener('click', function () {
+      heart.classList.remove('hit'); tag.classList.remove('go');
+      void heart.offsetWidth;
+      heart.classList.add('hit'); tag.classList.add('go');
+      sparks();
+      if (navigator.vibrate) { try { navigator.vibrate([30, 60, 30]); } catch (e) {} }
+      hint.style.display = 'none';
+    });
   })();
 </script>
 </body>
